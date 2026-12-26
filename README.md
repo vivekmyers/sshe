@@ -42,7 +42,9 @@ cp -n examples/sshrc.example ~/.sshrc
 sshe devbox 'echo "$SSHE_GREETING"'
 ```
 
-`export` sends a variable. `send rc` copies a shell file and `send code` sends a snippet; both are for interactive shell startup.
+`export EDITOR` forwards your local `EDITOR`. If it's unset, `sshe` warns, skips that variable, and continues. Use `export {SSHE_GREETING=hello from sshe}` to send a literal value instead.
+
+`send rc` copies a shell file and `send code` sends a snippet; both are for interactive shell startup.
 
 `auth key` sends the private key itself, not an agent socket. Use it only with hosts you trust. See [security notes](SECURITY.md).
 

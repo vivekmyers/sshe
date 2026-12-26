@@ -242,8 +242,11 @@ set key ""
 array set response {}
 
 proc export {name} {
-	regexp {^(\w+)=(.*)$} $name -> name value
-	if {![info exists value]} {
+	if {![regexp {^(\w+)=(.*)$} $name -> name value]} {
+		if {![info exists ::env($name)]} {
+			puts stderr "sshe: warning: $name is not set; skipping export"
+			return
+		}
 		set value $::env($name)
 	}
 	set value [string map {{'} {'"'"'}} $value]

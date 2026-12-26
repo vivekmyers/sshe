@@ -61,13 +61,14 @@ class SsheTests(unittest.TestCase):
         self.assertEqual(process.stdout.splitlines(), ['<-G>', '<-o>', '<HostName=example.invalid>', '<alias>'])
         self.assertEqual(process.stderr, '')
 
-    def test_command_gets_selected_export_and_returns_its_status(self):
-        # Expect starts this stand-in on a real PTY. It executes the actual
-        # bootstrap locally, without making a network connection or using keys.
+    def fake_bootstrap_ssh(self):
+        # Run the real bootstrap on a local PTY without inheriting client exports.
         self.fake_ssh('test "$#" -eq 2 && test "$1" = fixture || exit 98\n'
-                      'HOME=$FIXTURE_REMOTE_HOME SHELL=/bin/sh\n'
-                      'export HOME SHELL\n'
-                      'exec /bin/sh -c "$2"\n')
+                      'exec env -i HOME="$FIXTURE_REMOTE_HOME" SHELL=/bin/sh '
+                      'PATH="$PATH" /bin/sh -c "$2"\n')
+
+    def test_command_gets_selected_export_and_returns_its_status(self):
+        self.fake_bootstrap_ssh()
         self.env['SSHE_FIXTURE'] = FIXTURE_VALUE
         (self.home / '.sshrc').write_text('export SSHE_FIXTURE\n')
         process = self.run_sshe(
@@ -77,6 +78,28 @@ class SsheTests(unittest.TestCase):
         self.assertEqual(process.returncode, 23, process)
         self.assertEqual(process.stdout.splitlines(), ['fixture-command-ok'])
         self.assertEqual(process.stderr, '')
+
+    def test_missing_export_warns_and_skips_only_that_variable(self):
+        self.fake_bootstrap_ssh()
+        self.env['SSHE_EMPTY'] = ''
+        (self.home / '.sshrc').write_text(
+            'export SSHE_EMPTY\n'
+            'export SSHE_MISSING\n'
+            'export SSHE_EXPLICIT_EMPTY=\n'
+            'export SSHE_AFTER=fixture-export-sentinel\n'
+        )
+        process = self.run_sshe(
+            'fixture',
+            'test -z "${SSHE_MISSING+set}" || exit 91; '
+            'test -z "${SSHE_EMPTY-unset}" || exit 92; '
+            'test -z "${SSHE_EXPLICIT_EMPTY-unset}" || exit 93; '
+            'test "$SSHE_AFTER" = fixture-export-sentinel || exit 94; '
+            'printf "fixture-command-ok\\n"; exit 23',
+        )
+        self.assertEqual(process.returncode, 23, process)
+        self.assertEqual(process.stdout.splitlines(), ['fixture-command-ok'])
+        self.assertRegex(process.stderr, r'(?i)^sshe: warning: .*SSHE_MISSING.*$')
+        self.assertNotIn('fixture-export-sentinel', process.stderr)
 
     def test_diagnostics_do_not_dump_config_payload_or_command(self):
         self.env['SSHE_FIXTURE'] = 'fixture-export-sentinel'
