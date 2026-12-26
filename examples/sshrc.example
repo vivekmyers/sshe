@@ -1,0 +1,15 @@
+# ~/.sshrc is Tcl code executed locally. These settings apply to every host
+# you connect to through sshe. Keep them non-secret.
+
+export {SSHE_GREETING=hello from sshe}
+
+# Optional: forward an existing local environment variable (must be set).
+# export EDITOR
+
+# Optional: run this only on interactive zsh sessions.
+# send code {alias ll='ls -l'} zsh
+
+# Optional: copy and source a local Bash snippet in interactive Bash sessions.
+# send rc [file join $env(HOME) .config sshe bash.rc] bash
+
+# Do not add credentials or private keys to this example.

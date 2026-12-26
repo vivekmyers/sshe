@@ -1,0 +1,39 @@
+name: Test
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Expect on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y expect
+      - name: Install Expect on macOS
+        if: runner.os == 'macOS'
+        run: |
+          brew install expect
+          printf '%s\n' "$(brew --prefix expect)/bin" >> "$GITHUB_PATH"
+      - name: Run offline tests
+        run: make test
+      - name: Smoke test staged installation
+        run: |
+          prefix="$RUNNER_TEMP/sshe test prefix"
+          make install PREFIX="$prefix"
+          cmp sshe "$prefix/bin/sshe"
+          "$prefix/bin/sshe" --help
+          "$prefix/bin/sshe" -V
+          make uninstall PREFIX="$prefix"
+          test ! -e "$prefix/bin/sshe"

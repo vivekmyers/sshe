@@ -9,7 +9,21 @@ exec expect -f "$0" -- "$@"
 # runs a POSIX sh bootstrap, so the login shell (sh, bash, zsh, fish, tcsh...)
 # and its prompt do not matter.
 
+if {[package vcompare [info patchlevel] 8.6] < 0} {
+	puts stderr "sshe: Expect must be linked with Tcl 8.6 or newer (found [info patchlevel])"
+	exit 1
+}
+
 try {
+
+if {$argv eq "--help"} {
+	puts {Usage: sshe [+v] [ssh-options] destination [command ...]
+
+Run OpenSSH with optional environment and shell setup from ~/.sshrc.
+Use +v before the destination for wrapper diagnostics, or -V to show OpenSSH's version.
+Use plain ssh for untrusted hosts. An auth key directive sends the private key itself.}
+	exit 0
+}
 
 set timeout 10
 
@@ -88,7 +102,7 @@ for {set i 0} {$i < $argv_len} {incr i} {
 
 if {$passthrough} {
 	if {[info exists +v]} {
-		puts stderr "passthrough: ssh $pass_args"
+		puts stderr "sshe: passing through to OpenSSH"
 	}
 	try {
 		exec ssh {*}$pass_args <@stdin >@stdout 2>@stderr
@@ -214,13 +228,6 @@ esac
 }
 set bootstrap [string map [list @CMD@ [b64 $cmd]] $bootstrap]
 
-if {[info exists +v]} {
-	puts "flags: $flags"
-	puts "host: $host"
-	puts "cmd: $cmd"
-	puts "interactive: $interactive"
-}
-
 # Every login shell can run this line: single-quoted base64 only.
 set ecmd "exec sh -c 'eval \"\$(printf %s [b64 $bootstrap] | (base64 -d 2>/dev/null || base64 -D 2>/dev/null || openssl base64 -d -A))\"'"
 
@@ -261,17 +268,14 @@ namespace eval init {
 		lappend ::rc " printf '%s' '[::b64 $code]' | _b64d > \"$file\""
 		lappend ::rc " _sshe_rc '$pat' \"$file\""
 	}
-}
-
-
-
-namespace eval auth {
+ }
+ 
+ namespace eval auth {
 	namespace export key on
 	namespace ensemble create
 
 	proc key {path} {
-		global key
-		set fh [open $path r]
+ 		set fh [open $path r]
 		set ::key [read $fh]
 		close $fh
 	}
@@ -280,14 +284,11 @@ namespace eval auth {
 		if [llength $pat] {
 			set pat [join $pat "*"]
 		}
-		set ::response($pat) $cmd
-	}
-
-}
-
-
-
-interp create sshrc
+ 		set ::response($pat) $cmd
+ 	}
+ }
+ 
+ interp create sshrc
 sshrc alias export export
 sshrc alias auth auth
 sshrc alias send init
@@ -300,17 +301,13 @@ if {[file readable $env(HOME)/.sshrc]} {
 
 set rc [join $rc \n]
 if {[info exists +v]} {
-	puts $rc
+	puts stderr "sshe: starting OpenSSH bootstrap (interactive relay: $interactive)"
 }
 
-if {[info exists +v]} {
-	log_user 1
-} else {
-	log_user 0
-}
+log_user 0
 remove_nulls 0
 
-spawn {*}$ssh
+spawn -noecho {*}$ssh
 
 proc reap_exit {} {
 	global spawn_id
@@ -463,16 +460,12 @@ proc main {rc key resp} {
 			send_user -- $expect_out(buffer)
 			exp_continue
 		}
-	}
-
-}
-
-main $rc $key response
-
-} on error {message options} {
+ 	}
+ }
+ 
+ main $rc $key response
+ 
+ } on error {message} {
 	puts stderr "sshe: $message"
-	if {[info exists +v]} {
-		puts stderr [dict get $options -errorinfo]
-	}
 	exit 1
 }
